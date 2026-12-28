@@ -441,6 +441,38 @@ class TestGeneratePlateflaws(unittest.TestCase):
         expected = [row_I, row_II, row_f6b, row_f70, row_f70a]
         self.assertEqual(sorted_list, expected)
 
+    def test_sort_data_list_shared_image_regular_and_officials(self):
+        """Test that regular issues and Officials sharing an image sort by catalog number, placing Officials at the end."""
+        row_reg_85 = ['data', 'images/Germany - Saar/85 fC.png', '', '', '', '', '', '', '', 'Desc\\n(Position Unknown)\\n(85 PF f-C)']
+        row_off_o2 = ['data', 'images/Germany - Saar/85 fC.png', '', '', '', '', '', '', '', 'Desc\\n(Position Unknown)\\n(O2 PF f-C)']
+        row_reg_143 = ['data', 'images/Germany - Saar/143 I.png', '', '', '', '', '', '', '', 'Desc\\n(Position 40)\\n(143 PF I)']
+        row_off_o1 = ['data', 'images/Germany - Saar/84 II.png', '', '', '', '', '', '', '', 'Desc\\n(Position 46)\\n(O1 PF I)']
+        row_off_o30 = ['data', 'images/Germany - Saar/115 fD.png', '', '', '', '', '', '', '', 'Desc\\n(Position Unknown)\\n(O30 f-D)']
+
+        unordered = [row_off_o30, row_off_o2, row_reg_143, row_off_o1, row_reg_85]
+        sorted_list = pf.sort_data_list(unordered)
+
+        expected = [row_reg_85, row_reg_143, row_off_o1, row_off_o2, row_off_o30]
+        self.assertEqual(sorted_list, expected)
+
+    def test_sort_key_description_edge_cases_and_fallback(self):
+        """Test _create_pf_sort_key with unclosed parens, bare tags, and non-catalog fallback to filename."""
+        # Unclosed paren typo in XML
+        row_unclosed = ['data', 'images/Germany - Saar/53 fA.png', '', '', '', '', '', '', '', 'Desc\\n(Position Unknown)\\n(53 f-A']
+        self.assertEqual(pf._create_pf_sort_key(row_unclosed), (('', 53, ''), (2, 0, 'a')))
+
+        # Non-catalog parenthetical falls back to image filename for stamp number
+        row_frame = ['data', 'images/Germany/p_58_XI.png', '', '', '', '', '', '', '', 'Desc\\n(Position 11)\\n(Frame XI)']
+        self.assertEqual(pf._create_pf_sort_key(row_frame), (('', 58, ''), (3, 0, 'frame xi')))
+
+        # Prefix with space normalized
+        row_weimar = ['data', 'images/Germany - Weimar Republic/A113 II.png', '', '', '', '', '', '', '', 'Desc\\n(Position 35)\\n(A 113 PF II)']
+        self.assertEqual(pf._create_pf_sort_key(row_weimar), (('a', 113, ''), (0, 2, '')))
+
+        # Overprint flaw where image uses Michel D11 and caption uses O14 PF XI
+        row_overprint = ['data', 'images/Germany - Saar/D11 PFI.png', '', '', '', '', '', '', '', 'Desc\\n(Position 8)\\n(O14 PF XI)']
+        self.assertEqual(pf._create_pf_sort_key(row_overprint), (('o', 14, ''), (0, 11, '')))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1814,6 +1814,63 @@ def _roman_to_int(s):
             val += roman_map[s[i]]
     return val if val > 0 else None
 
+def _extract_catalog_and_flaw_from_desc(desc):
+    """Extract ``(stamp_str, flaw_str)`` from the trailing catalog tag in a row description.
+
+    Returns a pair ``(stamp_str, flaw_str)`` where either element may be ``None``
+    when not present in ``desc``.
+    """
+    if not desc:
+        return None, None
+
+    normalized = desc.replace('\\n', '\n').strip()
+    if not normalized:
+        return None, None
+
+    last_open = normalized.rfind('(')
+    if last_open != -1:
+        after_open = normalized[last_open + 1:]
+        close_idx = after_open.find(')')
+        candidate = (after_open[:close_idx] if close_idx != -1 else after_open).strip()
+    else:
+        candidate = normalized.splitlines()[-1].strip()
+
+    if not candidate:
+        return None, None
+
+    if re.match(r'^positions?\b', candidate, re.IGNORECASE):
+        return None, None
+
+    # 1. Explicit "PF" separator: e.g. "85 PF f-C", "O2 PF f-C", "1 I PF III", "A 113 PF II"
+    m_pf = re.match(r'^(.+?)\s+PF\s+(.+)$', candidate, re.IGNORECASE)
+    if m_pf:
+        return m_pf.group(1).strip(), m_pf.group(2).strip()
+
+    # 2. "<catalog_number> <flaw>" without "PF": e.g. "O30 f-C", "111 f-A", "1 I", "134 III"
+    m_pair = re.match(r'^([A-Za-z]*\s*\d+[A-Za-z]?)\s+(.+)$', candidate)
+    if m_pair:
+        cat_part = m_pair.group(1).strip()
+        flaw_part = m_pair.group(2).strip()
+        first_flaw_tok = flaw_part.split('/')[0].strip()
+        if (
+            _roman_to_int(first_flaw_tok) is not None
+            or re.match(r'^f-?\d+[a-zA-Z]*$', first_flaw_tok, re.IGNORECASE)
+            or re.match(r'^f-?[a-zA-Z]+$', first_flaw_tok, re.IGNORECASE)
+        ):
+            return cat_part, flaw_part
+
+    # 3. Compact catalog+flaw without space: e.g. "151va", "244Fv-47"
+    m_compact = re.match(r'^([A-Za-z]*\d+)([A-Za-z][A-Za-z0-9-]*)$', candidate)
+    if m_compact:
+        return m_compact.group(1).strip(), m_compact.group(2).strip()
+
+    # 4. Non-catalog parenthetical (e.g. "(Frame XI)"): keep flaw tag, fall back to filename for stamp
+    if last_open != -1:
+        return None, candidate
+
+    return None, None
+
+
 def _create_pf_sort_key(item):
     """Generate a sorting key tuple for a plate flaw data entry.
 
@@ -1830,34 +1887,31 @@ def _create_pf_sort_key(item):
 
     fname = os.path.splitext(os.path.basename(img))[0]
 
-    # Extract tag from description first (e.g. (2 PF f70a), (2 PF I))
-    tag_flaw = None
-    m_desc = re.search(r'\((?:[\w\s\.-]+\s+)?PF\s+([^\)]+)\)', desc)
-    if m_desc:
-        tag_flaw = m_desc.group(1).strip()
-    elif '(' in desc and ')' in desc:
-        last_paren = desc[desc.rfind('(') + 1 : desc.rfind(')')].strip()
-        if last_paren:
-            tag_flaw = last_paren
+    # Prefer catalog number and flaw tag from description (handles shared images
+    # reused across regular issues and Officials, e.g. "85 PF f-C" vs "O2 PF f-C").
+    desc_stamp, desc_flaw = _extract_catalog_and_flaw_from_desc(desc)
 
-    stamp_str = fname
-    flaw_str = tag_flaw or ''
+    fname_stamp = fname
+    fname_flaw = ''
 
     parts = fname.split()
     if len(parts) >= 2:
         last_part = parts[-1]
         if parts[-2].upper() == 'PF':
-            flaw_str = flaw_str or (' '.join(parts[-2:]))
-            stamp_str = ' '.join(parts[:-2])
+            fname_flaw = ' '.join(parts[-2:])
+            fname_stamp = ' '.join(parts[:-2])
         elif _roman_to_int(last_part) is not None or re.match(r'^f-?\d+[a-zA-Z]*$', last_part, re.IGNORECASE) or re.match(r'^f-?[a-zA-Z]+$', last_part, re.IGNORECASE):
-            flaw_str = flaw_str or last_part
-            stamp_str = ' '.join(parts[:-1])
+            fname_flaw = last_part
+            fname_stamp = ' '.join(parts[:-1])
     else:
         m = re.match(r'^(?:p_)?(\d+[a-zA-Z]?)_?(.*)$', fname)
         if m:
-            stamp_str = m.group(1)
-            if not flaw_str and m.group(2):
-                flaw_str = m.group(2)
+            fname_stamp = m.group(1)
+            if m.group(2):
+                fname_flaw = m.group(2)
+
+    stamp_str = desc_stamp if desc_stamp else fname_stamp
+    flaw_str = desc_flaw if desc_flaw else fname_flaw
 
     flaw_clean = flaw_str.strip()
     if flaw_clean.upper().startswith('PF '):
@@ -1865,7 +1919,7 @@ def _create_pf_sort_key(item):
 
     m_stamp = re.match(r'^(\D*)(\d+)(\D*)$', stamp_str.strip())
     if m_stamp:
-        stamp_key = (m_stamp.group(1).lower(), int(m_stamp.group(2)), m_stamp.group(3).lower())
+        stamp_key = (m_stamp.group(1).strip().lower(), int(m_stamp.group(2)), m_stamp.group(3).strip().lower())
     else:
         stamp_key = (stamp_str.strip().lower(), 0, '')
 
