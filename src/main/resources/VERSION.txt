@@ -2,6 +2,15 @@ The following is the version history and credits for this software.
 
 ===============================================================================
 
+Version 2.6.7 (2027-01-01)
+
+* Added better support for newer versions of Java
+* Significant improvements in generation speed
+* Added "horizontal-2" orientation for set-tenant generation to allow for proper 1-2-3 generation instead of 3-2-1 generation
+* Fixed location of vertical dashed bar on horizontal set-tenant generated boxes so it is visually correct.
+* Improved Plat Flaw Generator handling for Overprint Errors, Minor Plate Varieties and rendering ordering.
+
+
 Version 2.6.6 (2026-09-14)
 
 * Added automatic sorting of Python Plate Flaw Generator entries by stamp catalog number and flaw designation key

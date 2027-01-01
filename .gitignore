@@ -4,6 +4,7 @@ target
 /stamp-pagegen-ui/
 temp/
 cp.txt
-/**/__pycache__/*.pyc
+__pycache__/
+*.py[cod]
 *.log
 /output_pdfs/

@@ -1,5 +1,5 @@
 /*
-	Copyright 2026 Jason Drake (jadrake75@gmail.com)
+	Copyright 2026-2027 Jason Drake (jadrake75@gmail.com)
 	
 	Licensed under the Apache License, Version 2.0 (the "License");
 	you may not use this file except in compliance with the License.
@@ -39,5 +39,7 @@ public class ResourcesTest {
         assertTrue(appInfo.contains("Version"), "Should contain Version label");
         assertTrue(appInfo.contains("Build:"), "Should contain Build label");
         assertTrue(appInfo.contains("Copyright"), "Should contain Copyright label");
+        assertFalse(appInfo.contains("${build.year}"), "build.year placeholder should be filtered by Maven");
+        assertTrue(appInfo.contains("2027"), "Should contain current build year 2027");
     }
 }

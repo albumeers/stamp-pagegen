@@ -1,5 +1,5 @@
 /*
- Copyright 2014-2026 Jason Drake (jadrake75@gmail.com)
+ Copyright 2014-2027 Jason Drake (jadrake75@gmail.com)
  
  Licensed under the Apache License, Version 2.0 (the "License");
  you may not use this file except in compliance with the License.
@@ -16,6 +16,7 @@
 package org.javad.stamp.pdf;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import org.javad.pdf.OutputBounds;
@@ -47,7 +48,19 @@ public class SetTenant extends AbstractStampContent implements IStampContent {
     }
 
     public void addStamp(StampBox box) {
+        if (stamps.isEmpty()) {
+            box.setSetTenantPosition(SetTenantPosition.first);
+        } else {
+            if (stamps.size() > 1) {
+                stamps.get(stamps.size() - 1).setSetTenantPosition(SetTenantPosition.middle);
+            }
+            box.setSetTenantPosition(SetTenantPosition.last);
+        }
         stamps.add(box);
+    }
+
+    public List<StampBox> getStamps() {
+        return Collections.unmodifiableList(stamps);
     }
 
     public void setOrientation(Orientation orientation) {
@@ -63,12 +76,10 @@ public class SetTenant extends AbstractStampContent implements IStampContent {
         if (super.getWidth() == 0) {
             int totalWidth = 0;
             for (int i = 0; i < stamps.size(); i++) {
-                switch (getOrientation()) {
-                    case HORIZONTAL:
-                        totalWidth += stamps.get(i).getWidth();
-                        break;
-                    case VERTICAL:
-                        totalWidth = Math.max(totalWidth, stamps.get(i).getWidth());
+                if (getOrientation().isHorizontal()) {
+                    totalWidth += stamps.get(i).getWidth();
+                } else {
+                    totalWidth = Math.max(totalWidth, stamps.get(i).getWidth());
                 }
             }
             setWidth(totalWidth);
@@ -81,12 +92,10 @@ public class SetTenant extends AbstractStampContent implements IStampContent {
         if (super.getHeight() == 0) {
             int totalHeight = 0;
             for (int i = 0; i < stamps.size(); i++) {
-                switch (getOrientation()) {
-                    case HORIZONTAL:
-                        totalHeight = Math.max(totalHeight, stamps.get(i).getHeight());
-                        break;
-                    case VERTICAL:
-                        totalHeight += stamps.get(i).getHeight();
+                if (getOrientation().isHorizontal()) {
+                    totalHeight = Math.max(totalHeight, stamps.get(i).getHeight());
+                } else {
+                    totalHeight += stamps.get(i).getHeight();
                 }
             }
             setHeight(totalHeight);
@@ -104,17 +113,20 @@ public class SetTenant extends AbstractStampContent implements IStampContent {
         OutputBounds rect = new OutputBounds(getX(), getY(), totalWidth, totalHeight);
         float cur_x = getX();
         float cur_y = getY();
-        for (int i = stamps.size() - 1; i >= 0; i--) {
-            StampBox s = stamps.get(i);
+        boolean forward = (getOrientation() == Orientation.HORIZONTAL_2);
+        int count = stamps.size();
+        for (int step = 0; step < count; step++) {
+            int idx = forward ? step : (count - 1 - step);
+            StampBox s = stamps.get(idx);
             s.setPadding(getCalculatedPadding(s, getOrientation(), false));
             s.setVerticalPadding(getCalculatedPadding(s, getOrientation(), true));
             s.setX(cur_x);
             s.setY(cur_y);
             s.setTextPadding((getOrientation() == Orientation.VERTICAL) ? 1.0f + getVerticalPadding() / 2.0f : 0f);
             OutputBounds bounds = s.generate(contentByte);
-            cur_x += (getOrientation() == Orientation.HORIZONTAL) ? bounds.getWidth() : 0;
+            cur_x += getOrientation().isHorizontal() ? bounds.getWidth() : 0;
             cur_y += (getOrientation() == Orientation.VERTICAL) ? bounds.getHeight() : 0;
-            if (i > 0) {
+            if (step < count - 1) {
                 if (isBorder()) {
                     drawSeparator(contentByte, cur_x, cur_y, totalWidth, totalHeight);
                 }
@@ -128,10 +140,10 @@ public class SetTenant extends AbstractStampContent implements IStampContent {
 
     protected void drawSeparator(PdfContentByte content, float x, float y, float width, float height) {
 
-        float sx = (getOrientation() == Orientation.HORIZONTAL) ? x : x + PdfUtil.convertFromMillimeters(getPadding() + 2);
-        float dx = (getOrientation() == Orientation.HORIZONTAL) ? x : x + width - PdfUtil.convertFromMillimeters(getPadding() + 2);
-        float sy = (getOrientation() == Orientation.HORIZONTAL) ? y + PdfUtil.convertFromMillimeters(getVerticalPadding() + 2) : y;
-        float dy = (getOrientation() == Orientation.HORIZONTAL) ? y + height - PdfUtil.convertFromMillimeters(getVerticalPadding() + 2) : y;
+        float sx = getOrientation().isHorizontal() ? x : x + PdfUtil.convertFromMillimeters(getPadding() + 2);
+        float dx = getOrientation().isHorizontal() ? x : x + width - PdfUtil.convertFromMillimeters(getPadding() + 2);
+        float sy = getOrientation().isHorizontal() ? y + PdfUtil.convertFromMillimeters(getVerticalPadding() + 2) : y;
+        float dy = getOrientation().isHorizontal() ? y + height - PdfUtil.convertFromMillimeters(getVerticalPadding() + 2) : y;
 
         content.setLineWidth(0.5f);
         content.setColorStroke(BaseColor.GRAY);
@@ -144,22 +156,18 @@ public class SetTenant extends AbstractStampContent implements IStampContent {
 
     protected int getCalculatedPadding(StampBox box, Orientation orientation, boolean vertical) {
         int padding = 0;
-        switch (orientation) {
-            case HORIZONTAL:
-                if (vertical) {
-                    padding = getVerticalPadding();
-                } else {
-                    padding = (box.getSetTenantPosition() == SetTenantPosition.first || box.getSetTenantPosition() == SetTenantPosition.last) ? getPadding() / 2 : 0;
-                }
-                break;
-            case VERTICAL:
-                if (vertical) {
-                    padding = (box.getSetTenantPosition() == SetTenantPosition.first || box.getSetTenantPosition() == SetTenantPosition.last) ? getVerticalPadding() / 2 : 0;
-                } else {
-                    padding = getPadding();
-                }
-
-                break;
+        if (orientation.isHorizontal()) {
+            if (vertical) {
+                padding = getVerticalPadding();
+            } else {
+                padding = (box.getSetTenantPosition() == SetTenantPosition.first || box.getSetTenantPosition() == SetTenantPosition.last) ? getPadding() / 2 : 0;
+            }
+        } else {
+            if (vertical) {
+                padding = (box.getSetTenantPosition() == SetTenantPosition.first || box.getSetTenantPosition() == SetTenantPosition.last) ? getVerticalPadding() / 2 : 0;
+            } else {
+                padding = getPadding();
+            }
         }
         return padding;
     }
@@ -178,7 +186,27 @@ public class SetTenant extends AbstractStampContent implements IStampContent {
 
     public enum Orientation {
 
-        HORIZONTAL,
-        VERTICAL;
+        HORIZONTAL("horizontal"),
+        HORIZONTAL_2("horizontal-2"),
+        VERTICAL("vertical");
+
+        private final String xmlValue;
+
+        Orientation(String xmlValue) {
+            this.xmlValue = xmlValue;
+        }
+
+        public boolean isHorizontal() {
+            return this == HORIZONTAL || this == HORIZONTAL_2;
+        }
+
+        public static Orientation fromXmlValue(String value) {
+            for (Orientation o : values()) {
+                if (o.xmlValue.equalsIgnoreCase(value)) {
+                    return o;
+                }
+            }
+            return Orientation.valueOf(value.toUpperCase());
+        }
     }
 }

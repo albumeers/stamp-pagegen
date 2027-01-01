@@ -52,13 +52,15 @@ class TestUpdateLicenseHeaders(unittest.TestCase):
             initial_content = "package org.javad;\n\npublic class Test {}"
             java_file.write_text(initial_content, encoding="utf-8")
 
-            template = "/*\n\tCopyright 2026 Jason Drake\n */\n"
-            modified = process_file(java_file, template, 2026, tmp_path)
+            from update_license_headers import get_current_year
+            current_year = get_current_year()
+            template = f"/*\n\tCopyright {current_year} Jason Drake\n */\n"
+            modified = process_file(java_file, template, current_year, tmp_path)
 
             self.assertTrue(modified)
             updated_content = java_file.read_text(encoding="utf-8")
             self.assertTrue(updated_content.startswith("/*"))
-            self.assertIn("Copyright 2026 Jason Drake", updated_content)
+            self.assertIn(f"Copyright {current_year} Jason Drake", updated_content)
 
 if __name__ == "__main__":
     unittest.main()
